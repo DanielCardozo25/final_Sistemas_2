@@ -1,19 +1,22 @@
-﻿import mongoose from 'mongoose';
+﻿// Conexión a MongoDB Atlas. La base de datos usada es "tienda_insumos_db".
+
+import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 
 dotenv.config();
 
-const conectarDB = async () => {
+const NOMBRE_BASE_DATOS = 'tienda_insumos_db';
+
+async function conectarDB() {
   try {
-    const conn = await mongoose.connect(process.env.MONGO_URI, {
-      dbName: 'tienda_insumos_db'
+    const conexion = await mongoose.connect(process.env.MONGO_URI, {
+      dbName: NOMBRE_BASE_DATOS
     });
-    console.log(`MongoDB conectado: ${conn.connection.host} - DB: tienda_insumos_db`);
+    console.log(`MongoDB conectado: ${conexion.connection.host} - DB: ${NOMBRE_BASE_DATOS}`);
   } catch (error) {
     console.error(`Error: ${error.message}`);
     process.exit(1);
   }
-};
+}
 
 export default conectarDB;
-

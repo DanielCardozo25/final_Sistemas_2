@@ -1,4 +1,7 @@
-﻿import mongoose from 'mongoose';
+﻿// Esquema de Mongoose para la colección "tickets".
+// Guarda el detalle de cada compra: cliente, fecha, forma de pago e items.
+
+import mongoose from 'mongoose';
 
 const ticketSchema = new mongoose.Schema({
   nroTicket: { type: Number, required: true, unique: true },

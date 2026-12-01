@@ -1,4 +1,7 @@
-﻿import express from 'express';
+﻿// Punto de entrada de la aplicación Express.
+// Configura seguridad básica, CORS opcional, archivos estáticos y las rutas de la API.
+
+import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import conectarDB from './config/db.js';
@@ -15,9 +18,21 @@ conectarDB();
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(cors());
-app.use(express.json());
+// Endurecimiento básico: no exponer el framework y limitar el tamaño del body.
+app.disable('x-powered-by');
+app.use(express.json({ limit: '100kb' }));
+
+// CORS cerrado por defecto; solo se habilita si ALLOWED_ORIGIN está definido.
+if (process.env.ALLOWED_ORIGIN) {
+  app.use(cors({ origin: process.env.ALLOWED_ORIGIN }));
+}
+
 app.use(express.static('public'));
+
+// Health check para Render y para la VM.
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', uptime: process.uptime() });
+});
 
 app.use('/api/productos', productosRoutes);
 app.use('/api/compra', compraRoutes);
@@ -29,4 +44,3 @@ app.use('/api/pdf', pdfRoutes);
 app.listen(PORT, () => {
   console.log(`Servidor corriendo en puerto ${PORT}`);
 });
-

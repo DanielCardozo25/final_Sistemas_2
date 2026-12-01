@@ -1,56 +1,92 @@
+// Controlador de PDF.
+// Genera el comprobante del ticket usando PDFMonkey (SaaS) y devuelve la URL de descarga.
+
 import Ticket from '../models/Ticket.js';
+import { MENSAJES } from '../utils/messages.js';
+import { responderError, responderOk } from '../utils/response.js';
+
+const INTENTOS_ESPERA = 20;
+const INTERVALO_ESPERA_MS = 1500;
+
+// Crea el documento en PDFMonkey y devuelve su id.
+async function crearDocumento(apiKey, templateId, ticket) {
+  const payload = {
+    document: {
+      document_template_id: templateId,
+      payload: {
+        nroTicket: ticket.nroTicket,
+        clienteNombre: ticket.clienteNombre,
+        fecha: ticket.fecha,
+        hora: ticket.hora,
+        formaPago: ticket.formaPago,
+        totalArticulos: ticket.totalArticulos,
+        total: ticket.total,
+        items: ticket.items
+      },
+      status: 'pending'
+    }
+  };
+
+  const respuesta = await fetch('https://api.pdfmonkey.io/api/v1/documents', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const datos = await respuesta.json();
+  const documentId = datos?.document?.id;
+
+  if (!documentId) {
+    throw new Error(JSON.stringify(datos));
+  }
+  return documentId;
+}
+
+// Espera a que el documento esté listo y devuelve la URL de descarga.
+async function esperarDescarga(apiKey, documentId) {
+  for (let intento = 0; intento < INTENTOS_ESPERA; intento += 1) {
+    await new Promise((resolver) => setTimeout(resolver, INTERVALO_ESPERA_MS));
+
+    const respuesta = await fetch(`https://api.pdfmonkey.io/api/v1/documents/${documentId}`, {
+      headers: { Authorization: `Bearer ${apiKey}` }
+    });
+    const datos = await respuesta.json();
+    const documento = datos?.document;
+
+    if (documento?.status === 'success') {
+      return documento.download_url;
+    }
+    if (documento?.status === 'failure') {
+      throw new Error(JSON.stringify(datos));
+    }
+  }
+  return null;
+}
 
 export async function generarPDF(req, res) {
   const apiKey = process.env.PDFMONKEY_API_KEY;
   const templateId = process.env.PDFMONKEY_TEMPLATE_ID;
+
   if (!apiKey || !templateId) {
-    return res.status(500).json({ mensaje: 'PDFMonkey no configurado' });
+    return responderError(res, 500, MENSAJES.PDFMONKEY_NO_CONFIGURADO);
   }
+
   try {
     const ticket = await Ticket.findById(req.params.id);
-    if (!ticket) return res.status(404).json({ mensaje: 'Ticket no encontrado' });
-
-    const payload = {
-      document: {
-        document_template_id: templateId,
-        payload: {
-          nroTicket: ticket.nroTicket,
-          clienteNombre: ticket.clienteNombre,
-          fecha: ticket.fecha,
-          hora: ticket.hora,
-          formaPago: ticket.formaPago,
-          totalArticulos: ticket.totalArticulos,
-          total: ticket.total,
-          items: ticket.items
-        },
-        status: 'pending'
-      }
-    };
-
-    const createRes = await fetch('https://api.pdfmonkey.io/api/v1/documents', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const createData = await createRes.json();
-    const docId = createData?.document?.id;
-    if (!docId) return res.status(500).json({ mensaje: 'Error al crear documento', detail: createData });
-
-    let downloadUrl = null;
-    for (let i = 0; i < 20; i++) {
-      await new Promise(r => setTimeout(r, 1500));
-      const getRes = await fetch(`https://api.pdfmonkey.io/api/v1/documents/${docId}`, {
-        headers: { 'Authorization': `Bearer ${apiKey}` }
-      });
-      const getData = await getRes.json();
-      const doc = getData?.document;
-      if (doc?.status === 'success') { downloadUrl = doc.download_url; break; }
-      if (doc?.status === 'failure') { return res.status(500).json({ mensaje: 'Fallo al generar PDF', detail: getData }); }
+    if (!ticket) {
+      return responderError(res, 404, MENSAJES.TICKET_NO_ENCONTRADO);
+    }
+    if (String(ticket.clienteId) !== String(req.clienteId)) {
+      return responderError(res, 403, MENSAJES.NO_DESCARGAR_TICKET_OTRO_CLIENTE);
     }
 
-    if (!downloadUrl) return res.status(504).json({ mensaje: 'Timeout generando PDF' });
-    res.json({ downloadUrl });
+    const documentId = await crearDocumento(apiKey, templateId, ticket);
+    const downloadUrl = await esperarDescarga(apiKey, documentId);
+
+    if (!downloadUrl) {
+      return responderError(res, 504, MENSAJES.TIMEOUT_PDF);
+    }
+    return responderOk(res, { downloadUrl });
   } catch (error) {
-    res.status(500).json({ mensaje: 'Error al generar PDF', error: error.message });
+    return responderError(res, 500, MENSAJES.ERROR_PDF, { error: error.message });
   }
 }

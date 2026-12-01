@@ -1,0 +1,15 @@
+[Unit]
+Description=Tienda de Insumos Informaticos (Node.js/Express)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/tienda-insumos-informaticos
+EnvironmentFile=/opt/tienda-insumos-informaticos/.env
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

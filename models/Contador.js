@@ -1,4 +1,7 @@
-﻿import mongoose from 'mongoose';
+﻿// Esquema de Mongoose para la colección "contadores".
+// Se usa para numerar tickets de forma atómica (findOneAndUpdate + $inc).
+
+import mongoose from 'mongoose';
 
 const contadorSchema = new mongoose.Schema({
   _id: { type: String, required: true },
@@ -9,4 +12,3 @@ const contadorSchema = new mongoose.Schema({
 
 const Contador = mongoose.model('Contador', contadorSchema);
 export default Contador;
-

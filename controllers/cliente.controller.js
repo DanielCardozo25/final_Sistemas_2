@@ -1,63 +1,96 @@
+// Controlador de clientes.
+// El listado y el CRUD son de administración; el detalle y el cambio de clave son del propio cliente.
+
 import Cliente from '../models/Cliente.js';
+import { MENSAJES } from '../utils/messages.js';
+import { responderError, responderOk } from '../utils/response.js';
+import { verifyPassword, isHashed, hashPassword } from '../utils/security.js';
+
+// Hashea la clave si viene en texto plano (al crear o actualizar un cliente).
+function prepararDatos(datos) {
+  const copia = { ...datos };
+  if (copia.clave && !isHashed(copia.clave)) {
+    copia.clave = hashPassword(copia.clave);
+  }
+  return copia;
+}
 
 export async function listarClientes(req, res) {
   try {
     const clientes = await Cliente.find().select('nombre apellido');
-    res.json(clientes);
+    return responderOk(res, clientes);
   } catch (error) {
-    res.status(500).json({ mensaje: 'Error al obtener clientes', error: error.message });
+    return responderError(res, 500, MENSAJES.ERROR_CLIENTES, { error: error.message });
   }
 }
 
 export async function obtenerCliente(req, res) {
+  if (req.params.id !== req.clienteId) {
+    return responderError(res, 403, MENSAJES.NO_VER_OTRO_CLIENTE);
+  }
+
   try {
-    const cliente = await Cliente.findById(req.params.id);
-    if (!cliente) return res.status(404).json({ mensaje: 'Cliente no encontrado' });
-    res.json(cliente);
+    const cliente = await Cliente.findById(req.clienteId).select('-clave');
+    if (!cliente) {
+      return responderError(res, 404, MENSAJES.CLIENTE_NO_ENCONTRADO);
+    }
+    return responderOk(res, cliente);
   } catch (error) {
-    res.status(500).json({ mensaje: 'Error al obtener cliente', error: error.message });
+    return responderError(res, 500, MENSAJES.ERROR_CLIENTES, { error: error.message });
   }
 }
 
 export async function crearCliente(req, res) {
   try {
-    const cliente = await Cliente.create(req.body);
-    res.status(201).json(cliente);
+    const cliente = await Cliente.create(prepararDatos(req.body));
+    const clienteSinClave = cliente.toObject();
+    delete clienteSinClave.clave;
+    return responderOk(res, clienteSinClave, 201);
   } catch (error) {
-    res.status(500).json({ mensaje: 'Error al crear cliente', error: error.message });
+    return responderError(res, 500, MENSAJES.ERROR_CREAR_CLIENTE, { error: error.message });
   }
 }
 
 export async function actualizarCliente(req, res) {
   try {
-    const cliente = await Cliente.findByIdAndUpdate(req.params.id, req.body, { new: true });
-    if (!cliente) return res.status(404).json({ mensaje: 'Cliente no encontrado' });
-    res.json(cliente);
+    const cliente = await Cliente.findByIdAndUpdate(req.params.id, prepararDatos(req.body), { new: true }).select('-clave');
+    if (!cliente) {
+      return responderError(res, 404, MENSAJES.CLIENTE_NO_ENCONTRADO);
+    }
+    return responderOk(res, cliente);
   } catch (error) {
-    res.status(500).json({ mensaje: 'Error al actualizar cliente', error: error.message });
+    return responderError(res, 500, MENSAJES.ERROR_ACTUALIZAR_CLIENTE, { error: error.message });
   }
 }
 
 export async function eliminarCliente(req, res) {
   try {
     const cliente = await Cliente.findByIdAndDelete(req.params.id);
-    if (!cliente) return res.status(404).json({ mensaje: 'Cliente no encontrado' });
-    res.json({ mensaje: 'Cliente eliminado' });
+    if (!cliente) {
+      return responderError(res, 404, MENSAJES.CLIENTE_NO_ENCONTRADO);
+    }
+    return responderOk(res, { mensaje: MENSAJES.CLIENTE_ELIMINADO });
   } catch (error) {
-    res.status(500).json({ mensaje: 'Error al eliminar cliente', error: error.message });
+    return responderError(res, 500, MENSAJES.ERROR_ELIMINAR_CLIENTE, { error: error.message });
   }
 }
 
 export async function cambiarClave(req, res) {
   const { claveActual, claveNueva } = req.body;
+
   try {
-    const cliente = await Cliente.findById(req.params.id);
-    if (!cliente) return res.status(404).json({ mensaje: 'Cliente no encontrado' });
-    if (cliente.clave !== claveActual) return res.status(401).json({ mensaje: 'Clave actual incorrecta' });
-    cliente.clave = claveNueva;
+    const cliente = await Cliente.findById(req.clienteId);
+    if (!cliente) {
+      return responderError(res, 404, MENSAJES.CLIENTE_NO_ENCONTRADO);
+    }
+    if (!verifyPassword(claveActual, cliente.clave)) {
+      return responderError(res, 401, MENSAJES.CLAVE_ACTUAL_INCORRECTA);
+    }
+
+    cliente.clave = hashPassword(claveNueva);
     await cliente.save();
-    res.json({ mensaje: 'Clave actualizada' });
+    return responderOk(res, { mensaje: MENSAJES.CLAVE_ACTUALIZADA });
   } catch (error) {
-    res.status(500).json({ mensaje: 'Error al actualizar clave', error: error.message });
+    return responderError(res, 500, MENSAJES.ERROR_CAMBIAR_CLAVE, { error: error.message });
   }
 }

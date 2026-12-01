@@ -1,4 +1,7 @@
-﻿import mongoose from 'mongoose';
+﻿// Esquema de Mongoose para la colección "clientes".
+// La clave se guarda hasheada (scrypt) y el saldo es el monto disponible para comprar.
+
+import mongoose from 'mongoose';
 
 const clienteSchema = new mongoose.Schema({
   _id: { type: mongoose.Schema.Types.ObjectId, required: true },
@@ -14,4 +17,3 @@ const clienteSchema = new mongoose.Schema({
 
 const Cliente = mongoose.model('Cliente', clienteSchema);
 export default Cliente;
-

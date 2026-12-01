@@ -1,4 +1,5 @@
 import Producto from '../models/Producto.js';
+import mongoose from 'mongoose';
 
 export async function listarProductos(req, res) {
   try {
@@ -21,7 +22,9 @@ export async function obtenerProducto(req, res) {
 
 export async function crearProducto(req, res) {
   try {
-    const producto = await Producto.create(req.body);
+    const datos = { ...req.body };
+    if (!datos._id) datos._id = new mongoose.Types.ObjectId().toString();
+    const producto = await Producto.create(datos);
     res.status(201).json(producto);
   } catch (error) {
     res.status(500).json({ mensaje: 'Error al crear producto', error: error.message });
